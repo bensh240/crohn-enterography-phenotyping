@@ -9,7 +9,7 @@ authors:
   - family-names: Freiman
     given-names: Moti
     affiliation: "Faculty of Biomedical Engineering, Technion Israel Institute of Technology, Haifa, Israel"
-repository-code: "https://github.com/bensh240/crohn-enterography-phenotyping"
+repository-code: "https://github.com/TechnionComputationalMRILab/crohn-enterography-phenotyping"
 license: MIT
 year: 2026
 preferred-citation:
