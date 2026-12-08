@@ -1,0 +1,108 @@
+# Machine-readable configuration of the analyses reported in the npj Digital Medicine R1 manuscript
+# ("Surgical risk prediction in Crohn's disease through unified cross-sectional enterography phenotyping
+# framework: results from the nationwide epi-IIRN cohort").
+# Every value below was read from the code in code/ (file and constant or flag given in `source`);
+# the Stage-1 block matches Supplementary Table S29. The scripts read their settings from their own
+# constants and command-line flags; this file documents them and is not parsed by the scripts.
+
+backbone:
+  model: facebook/dinov3-vitb16-pretrain-lvd1689m      # public weights, gated on Hugging Face
+  frozen: true
+  feature_dim: 768
+  lora: {rank: 32, alpha: 64, dropout: 0.1, targets: [q_proj, k_proj, v_proj, o_proj]}
+  source: code/Phase9_V21/training/train_mil_v21.py (BACKBONE, FEATURE_DIM, LORA_*)
+
+input:
+  slices_per_sequence: 16                  # evenly spaced, numpy.linspace over the localized volume
+  resolution: [224, 224]
+  mre: {sequences: [T2, T1], t1_modality_dropout: 0.2, localization: "nnU-Net v2 bowel mask, in-plane crop (union bounding box, padding 10 voxels)"}
+  cte: {hu_window: [-150, 250], slice_range: "central 10-90% of the localized volume", localization: "TotalSegmentator 2.13.0 fast, small_bowel + colon"}
+  normalization: imagenet                  # mean [0.485, 0.456, 0.406], std [0.229, 0.224, 0.225]
+  augmentation_train_only: {hflip_p: 0.5, rotation_deg: 10, translate: 0.05, scale: [0.95, 1.05], brightness: 0.2, contrast: 0.2}
+  source: code/Phase9_V21/scripts/preprocess_ct.py, preprocess_ct_seg.py; code/Phase6_Binary_Classification/scripts/data/crop_niftis.py, convert_maximal_to_png.py; train_mil_v21.py (transforms)
+
+stage1_model:
+  mil_heads: {count: 10, type: gated_attention, hidden_dim: 512, dropout: 0.5}
+  conditioning: film                        # learned modality token + FiLM (gamma, beta initialized at 0)
+  clinical_inputs: none                     # --no-clinical
+  mask_ct_restricted_diffusion_loss: true   # --mask-ct-dwi
+  findings:
+    tier1: [ileum_inflammation, ileum_wall_enhancement, ileum_wall_thickness, ileum_dwi, ileum_stenosis, ileum_pre_stenotic_dil, ileum_comb_sign]
+    tier2: [ileum_fistula, colon_inflammation, ileum_mesenteric_edema]
+  source: train_mil_v21.py; flags in code/Phase9_V21/nested_full/submit_nested_full_train.sh and heldout_full/submit_heldout_train.sh
+
+stage1_training:
+  optimizer: {name: AdamW, weight_decay: 0.01}
+  learning_rate: {lora: 5.0e-5, heads: 1.0e-4, conditioning: 1.0e-4}
+  schedule: {type: cosine, warmup_epochs: 5, epochs: 40}         # --epochs 40
+  batch_size: 2
+  gradient_accumulation_steps: 4
+  gradient_clip_norm: 0.5
+  precision: fp32
+  ema: {decay: 0.999, start_epoch_index: 3}                       # 0-based index, i.e. from the fourth epoch
+  early_stopping: {metric: validation_macro_auc_of_ema_weights, patience: 5}   # --patience 5
+  loss:
+    name: tier_aware_asymmetric_loss
+    gamma_pos: 1
+    gamma_neg: {tier1: 4, tier2: 6}
+    negative_probability_margin: 0.05
+    positive_weight: "training-set negatives / positives per finding (MRE only for restricted diffusion)"
+    logit_clamp: 15.0
+    decorrelation: {weight: 0.1, pair: [ileum_wall_enhancement, ileum_wall_thickness]}   # constant at micro-batch 2
+  sampler: "weighted, inverse of each modality's training count, with replacement"
+  seeds:
+    production_heldout: [42, 43, 44]
+    fully_nested: 42
+  seeding: torch.manual_seed, torch.cuda.manual_seed_all, numpy.random.seed (train_mil_v21.py)
+
+splits:
+  outer_folds: "5 patient-level folds (the `fold` column of the clean-CD cohort table)"
+  nested_outer_validation: {fraction_of_patients: 0.10, rng: "numpy RandomState(42)", source: code/Phase9_V21/scripts/build_nestedcv_cd.py}
+  nested_inner_validation: {fraction_of_patients: 0.10, rng: "numpy RandomState(1000 + 10*k + j) for outer fold k, inner fold j", source: code/Phase9_V21/nested_full/build_nested_full_splits.py}
+  stage1_models_fully_nested: 25            # 5 outer + 20 inner
+  heldout_full_withholding:
+    experiments: [loco_A, loco_B, loco_C, out_3T, ct_GE, ct_PHILIPS]
+    validation_rng: "numpy RandomState(2000 + 10*e) for the outer model of experiment e, RandomState(2000 + 10*e + j + 1) for inner model j"
+    source: code/Phase9_V21/heldout_full/build_heldout_splits.py, groups.py
+  production: "train / validation / test partition of data_clean_cd (patient level)"
+
+stage2_cox:
+  model: sksurv CoxnetSurvivalAnalysis
+  l1_ratio: 0.5
+  n_alphas: 100
+  alpha_min_ratio: 0.01
+  max_iter: 200
+  alpha_rule: "midpoint of the path values with 5-15 non-zero coefficients; 5-40 when more than 30 predictors"
+  missing_values: "set to 0 (after the fixed imputations of the cohort table)"
+  standardization: "z-score on the training rows of each fold (numpy std, ddof 0; sd < 1e-8 -> 1)"
+  baseline_hazard: Breslow
+  predictors:
+    phenotypes: 9                           # restricted diffusion only in the 10-phenotype sensitivity analysis
+    registry_variables: 13
+    laboratory_and_medication_variables: 96 # primary model (S2_PRIMARY=enriched)
+    primary_model_total: 118
+  primary_switch: "environment variable S2_PRIMARY=enriched (default clinical13 = 13-variable comparator)"
+  outcomes: [surgery, steroid, biologic]
+  source: code/Phase9_V21/nested_full/stage2_common.py (fit_predict)
+
+uncertainty:
+  bootstrap: {replicates: 1000, clustering: patient, rng: "numpy RandomState(42)", min_events_per_resample: 5}
+  decision_curve_bootstrap_replicates: 200
+  source: stage2_common.py (NBOOT, boot_ci, paired_delta); nested_full/cpu_analyses.py (A10)
+
+secondary_models:
+  random_survival_forest: {n_estimators: 300, random_state: 42, grid: {min_samples_leaf: [20, 50, 100], max_features: [sqrt, 0.33]}, source: code/Phase9_V21/revision_extra/heldout_rsf.py, nested_full/cpu_analyses.py (A18)}
+  tabfm:
+    package: "tabfm 1.0.1, google/tabfm-1.0.0-pytorch classification weights"
+    horizons_years: [1, 2, 3, 5, 7]
+    max_context: 768
+    max_event_share_of_context: 0.25        # up to 192 events
+    n_estimators: 16
+    seed: "42 + outer fold (+ horizon index for context sampling)"
+    source: code/Phase9_V21/nested_full/nested_full_tabfm.py, revision_extra/heldout_tabfm.py
+  ridge_cox_hazard_ratios: {penalizer: 0.1, package: lifelines}
+
+reader_study:
+  reader_assignment_seed: 20261124          # --reader-split
+  thresholds: "Youden index against report-derived labels on each nested model's early-stopping patients"
+  source: code/laptop/paper/revision_r2/scripts/reader_agreement.py, code/Phase9_V21/revision_extra/reader_thresholds/reader_thresholds.py

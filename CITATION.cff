@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the accompanying paper."
+title: "Code for: Surgical risk prediction in Crohn's disease through unified cross-sectional enterography phenotyping framework"
+type: software
+authors:
+  - family-names: Shaya
+    given-names: Ben
+    affiliation: "Efi Arazi School of Computer Science, Reichman University, Herzliya, Israel"
+  - family-names: Freiman
+    given-names: Moti
+    affiliation: "Faculty of Biomedical Engineering, Technion Israel Institute of Technology, Haifa, Israel"
+repository-code: "https://github.com/bensh240/crohn-enterography-phenotyping"
+license: MIT
+year: 2026
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Shaya
+      given-names: Ben
+    - name: "et al."
+  title: "Surgical risk prediction in Crohn's disease through unified cross-sectional enterography phenotyping framework: results from the nationwide epi-IIRN cohort"
+  journal: "npj Digital Medicine"
+  year: 2026
+  notes: "Under review. DOI to be added on publication."

@@ -1,0 +1,8 @@
+# Separate environment for the TabFM analyses (nested_full/nested_full_tabfm.py, revision_extra/heldout_tabfm.py).
+# conda env "tabfm" on the study cluster, Python 3.11.15, PyTorch CUDA 12.1 build.
+tabfm==1.0.1          # weights: google/tabfm-1.0.0-pytorch (Hugging Face revision 77cb9cc)
+torch==2.4.1
+scikit-survival==0.28.0
+scikit-learn==1.9.0
+numpy==2.4.6
+pandas==3.0.5

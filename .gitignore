@@ -1,0 +1,91 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+*.egg-info/
+*.egg
+.pytest_cache/
+.coverage
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Logs
+*.log
+*.out
+*.err
+logs/
+
+# Model weights and large artifacts (use HF Hub / Zenodo)
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.joblib
+checkpoints/
+checkpoints_placeholder/*.pt
+
+# Data (never commit patient data)
+data/
+predictions/
+/survival/
+results/
+reports/
+*.csv
+*.tsv
+*.parquet
+db/
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.npy
+*.npz
+*.nii
+*.nii.gz
+*.dcm
+*.dicom
+*.pkl
+*.pickle
+
+# Generated paper / figure outputs
+paper/figures/*.png
+!paper/figures/.gitkeep
+
+# Local config
+.env
+config.local.py
+*.json
+!config/*.json
+*.png
+*.jpg
+*.pdf
+*.docx
+*.txt
+!requirements*.txt
+# code folders whose names match the data patterns above
+!code/Phase6_Binary_Classification/scripts/data/
+!code/MANIFEST.tsv
